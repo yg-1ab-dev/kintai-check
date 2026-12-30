@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>勤怠データ受入チェック</title>
+<style>
+:root{--bg:#f4f6f9;--fg:#1c2733;--muted:#5b6b7a;--line:#d8e0e8;--card:#ffffff;--navy:#16324f;--accent:#1f5fa8}
+body.dark{--bg:#0e1620;--fg:#eef3f8;--muted:#9db0c1;--line:#26384a;--card:#15222f;--navy:#0b1c2e;--accent:#5b9bd5}
+*{box-sizing:border-box}
+body{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",-apple-system,sans-serif;margin:0;background:var(--bg);color:var(--fg);transition:background .2s,color .2s}
+.topbar{background:var(--navy);color:#fff}
+.topbar-in{max-width:1020px;margin:0 auto;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:15px;font-weight:700;letter-spacing:.28em}
+.logo span{font-weight:400;letter-spacing:.28em;opacity:.75}
+#theme{background:none;color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:6px 16px;font-size:12.5px;cursor:pointer}
+#theme:hover{border-color:#fff}
+.wrap{max-width:1020px;margin:0 auto;padding:44px 24px 80px}
+h1{font-size:27px;font-weight:700;margin:0;letter-spacing:.01em}
+.sub{color:var(--muted);font-size:13.5px;margin-top:10px;line-height:1.9}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:26px 28px;margin-top:30px;box-shadow:0 1px 3px rgba(22,50,79,.06)}
+.step{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.08em;color:var(--navy);margin:0 0 8px}
+body.dark .step{color:var(--accent)}
+.step i{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-style:normal;font-size:12px}
+body.dark .step i{background:var(--accent)}
+.file{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.file label{width:100px;font-size:14.5px;font-weight:600;flex:none}
+input[type=file]{font-size:13.5px;color:var(--muted)}
+#mapping{padding:4px 0 10px 116px}
+#mapping p{margin:8px 0;font-size:14px;display:flex;align-items:center;gap:12px}
+#mapping p:first-child{color:var(--muted);font-size:12.5px}
+select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:14px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:30px;align-items:center}
+button.main{background:var(--navy);color:#fff;border:1px solid var(--navy);border-radius:10px;padding:14px 40px;font-size:15.5px;font-weight:700;cursor:pointer;letter-spacing:.04em}
+body.dark button.main{background:var(--accent);border-color:var(--accent)}
+button.sub2{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:13px 24px;font-size:14px;cursor:pointer}
+button.sub2:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.35;cursor:default}
+#msg{margin-top:36px;font-size:19px;font-weight:700}
+#out{overflow-x:auto}
+table{border-collapse:collapse;width:100%;margin-top:16px;font-size:13.5px;background:var(--card)}
+th{background:var(--navy);color:#fff;font-weight:600;text-align:left;padding:11px 12px;white-space:nowrap;font-size:13px}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.err{color:#b42318;font-weight:700;white-space:nowrap}
+.warn{color:#b54708;font-weight:700;white-space:nowrap}
+textarea{width:100%;background:var(--card);color:var(--muted);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;margin-top:24px}
+footer{color:var(--muted);font-size:12px;margin-top:52px;border-top:1px solid var(--line);padding-top:18px}
+</style>
+</head>
+<body>
+<div class="topbar"><div class="topbar-in">
+<div class="logo">VERIQ <span>SYSTEMS</span></div>
+<button id="theme">ブラック</button>
+</div></div>
+<div class="wrap">
+<h1>勤怠データ受入チェック</h1>
+<p class="sub">給与計算ソフトへ取り込む前に、月次集計CSVの不備と前月からの変動を洗い出します。<br>処理はこのブラウザの中だけで完結し、ファイルが外部に送信されることはありません。</p>
+
+<div class="card">
+<p class="step"><i>1</i>ファイルを選ぶ</p>
+<div class="file"><label for="cur">当月CSV</label><input type="file" id="cur" accept=".csv"></div>
+<div id="mapping"></div>
+<div class="file"><label for="prev">前月CSV</label><input type="file" id="prev" accept=".csv"><span class="sub" style="margin:0">任意。前月比較に使います</span></div>
+</div>
+
+<div class="actions">
+<button class="main" id="run">チェック実行</button>
+<button class="sub2" id="dlx" disabled>異常一覧Excelをダウンロード</button>
+<button class="sub2" id="dl" disabled>異常一覧CSV</button>
+</div>
+
+<div id="msg"></div>
+<div id="out"></div>
+<textarea id="csvout" rows="5" readonly placeholder="チェック実行後、ここに異常一覧CSVの中身が表示されます（ダウンロードできない環境ではコピーして使えます）"></textarea>
+<footer>VERIQ SYSTEMS　松浦裕浩　／　対応はメール・オンライン会議のみ</footer>
+</div>
+
+<script>
+"use strict";
+const REQUIRED=["社員番号","出勤日数","残業時間","休暇日数"];
+const NUMERIC={"出勤日数":"int","残業時間":"float","休暇日数":"float"};
+const CFG={overtime_rate:1.0,overtime_diff:10.0,leave_rate:1.0,leave_diff:3.0};
+
+function parseCSV(text){
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; }
+      else cell+=c;
+    }else if(c==='"') q=true;
+    else if(c===","){row.push(cell);cell="";}
+    else if(c==="\n"||c==="\r"){
+      if(c==="\r"&&text[i+1]==="\n")i++;
+      row.push(cell);cell="";rows.push(row);row=[];
+    }else cell+=c;
+  }
+  if(cell!==""||row.length){row.push(cell);rows.push(row);}
+  return rows;
+}
+
+const SYNONYMS={
+  "社員番号":["社員番号","従業員番号","社員コード","従業員コード","社員No","社員NO","職員番号","ID","コード"],
+  "出勤日数":["出勤日数","勤務日数","出勤数","就業日数","実働日数"],
+  "残業時間":["残業時間","残業時間数","時間外労働","時間外時間","残業","時間外"],
+  "休暇日数":["休暇日数","有休日数","有給日数","休暇数","欠勤日数"]
+};
+function guessMapping(header){
+  const m={};
+  REQUIRED.forEach(c=>{
+    m[c]=SYNONYMS[c].find(syn=>header.includes(syn))||header[0];
+  });
+  return m;
+}
+function headerOf(text){
+  const rows=parseCSV(text.replace(/^\uFEFF/,""));
+  return rows.length?rows[0].map(h=>h.trim()):[];
+}
+function load(text,name,mapping){
+  const rows=parseCSV(text.replace(/^\uFEFF/,""));
+  if(!rows.length) throw new Error(name+" が空です");
+  const header=rows[0].map(h=>h.trim());
+  const map=mapping||guessMapping(header);
+  const missing=REQUIRED.filter(c=>!header.includes(map[c]));
+  if(missing.length) throw new Error(name+" に対応する列がありません: "+missing.join("、")+"（見出し: "+header.join("、")+"）");
+  const records=[];
+  for(let i=1;i<rows.length;i++){
+    const r=rows[i];
+    if(!r.some(c=>c.trim()!=="")) continue;
+    if(r.length!==header.length) throw new Error((i+1)+"行目: 列数が見出しと一致しません（"+r.length+"列 vs "+header.length+"列）");
+    const rec={_line:i+1};
+    REQUIRED.forEach(c=>rec[c]=r[header.indexOf(map[c])].trim());
+    records.push(rec);
+  }
+  return records;
+}
+
+const NUMBER_RE=/^-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?$/;
+function parseNumber(value,kind){
+  if(value==="") return [null,null];
+  const norm=value.replace(/[０-９．－，]/g,c=>"0123456789.-,"["０１２３４５６７８９．－，".indexOf(c)]);
+  if(!NUMBER_RE.test(norm)) return [null,"数値として読み取れません: 「"+value+"」"];
+  const num=parseFloat(norm.replace(/,/g,""));
+  if(!isFinite(num)) return [null,"数値として読み取れません: 「"+value+"」"];
+  if(kind==="int"&&num!==Math.trunc(num)) return [null,"整数項目に小数が入力されています: 「"+value+"」"];
+  return [num,null];
+}
+
+function check(current,previous){
+  const findings=[];
+  const prevById={},prevDup=new Set();
+  if(previous){
+    const counts={};
+    previous.forEach(r=>{if(r["社員番号"])counts[r["社員番号"]]=(counts[r["社員番号"]]||0)+1;});
+    Object.keys(counts).forEach(e=>{if(counts[e]>1)prevDup.add(e);});
+    previous.forEach(r=>{if(r["社員番号"]&&!prevDup.has(r["社員番号"]))prevById[r["社員番号"]]=r;});
+  }
+  const parsed={};
+  current.forEach(rec=>{
+    parsed[rec._line]={};
+    for(const col in NUMERIC){
+      const [num,err]=parseNumber(rec[col],NUMERIC[col]);
+      parsed[rec._line][col]=num;
+      if(err)findings.push(["エラー","R03",rec["社員番号"]||"("+rec._line+"行目)",col,err,rec[col],""]);
+    }
+  });
+  const prevParsed={};
+  if(previous){
+    previous.forEach(rec=>{
+      prevParsed[rec["社員番号"]]={};
+      for(const col in NUMERIC){
+        const [num,err]=parseNumber(rec[col],NUMERIC[col]);
+        prevParsed[rec["社員番号"]][col]=num;
+        if(err)findings.push(["エラー","R03",rec["社員番号"]||"("+rec._line+"行目)",col,"前月データ: "+err+"（この項目の前月比較は行いません）","",rec[col]]);
+        else if(rec[col]===""&&REQUIRED.includes(col))findings.push(["エラー","R01",rec["社員番号"]||"("+rec._line+"行目)",col,"前月データ: 必須項目が空欄です（この項目の前月比較は行いません）","",""]);
+      }
+      if(rec["社員番号"]==="")findings.push(["エラー","R01","("+rec._line+"行目)","社員番号","前月データ: 社員番号が空欄です（この行は前月比較の対象にしません）","",""]);
+    });
+    [...prevDup].sort().forEach(emp=>{
+      const lines=previous.filter(r=>r["社員番号"]===emp).map(r=>r._line).join("・");
+      findings.push(["エラー","R02",emp,"社員番号","前月データ: 月次集計（1人1行）で同じ社員番号が複数行あります（"+lines+"行目）。比較対象が特定できないため、この社員番号の前月比較は行いません","",emp]);
+    });
+  }
+  current.forEach(rec=>{
+    REQUIRED.forEach(col=>{
+      if(rec[col]==="")findings.push(["エラー","R01",rec["社員番号"]||"("+rec._line+"行目)",col,"必須項目が空欄です","",""]);
+    });
+  });
+  const counts={},curDup=new Set();
+  current.forEach(r=>{if(r["社員番号"])counts[r["社員番号"]]=(counts[r["社員番号"]]||0)+1;});
+  Object.keys(counts).forEach(emp=>{
+    if(counts[emp]>1){
+      curDup.add(emp);
+      const lines=current.filter(r=>r["社員番号"]===emp).map(r=>r._line).join("・");
+      findings.push(["エラー","R02",emp,"社員番号","月次集計（1人1行）で同じ社員番号が"+counts[emp]+"行あります（"+lines+"行目）",emp,""]);
+    }
+  });
+  const surge=(cur,prev,rate,diffTh)=>{
+    if(cur===null||prev===null)return false;
+    const diff=cur-prev;
+    if(diff<diffTh)return false;
+    if(prev===0)return true;
+    return (diff/Math.abs(prev))>=rate;
+  };
+  current.forEach(rec=>{
+    const emp=rec["社員番号"],vals=parsed[rec._line];
+    if(vals["休暇日数"]!==null&&vals["休暇日数"]<0)
+      findings.push(["要確認","R04",emp,"休暇日数","マイナスの値です（訂正処理の仕様か、入力ミスか確認）",rec["休暇日数"],""]);
+    if(!previous||!emp)return;
+    if(prevDup.has(emp)||curDup.has(emp))return;
+    if(!(emp in prevById)){
+      findings.push(["要確認","R06",emp,"社員番号","前月にいなかった番号です（入社の反映か確認）",emp,"―"]);
+      return;
+    }
+    const pv=prevParsed[emp];
+    if(surge(vals["残業時間"],pv["残業時間"],CFG.overtime_rate,CFG.overtime_diff))
+      findings.push(["要確認","R05",emp,"残業時間","残業時間が前月"+pv["残業時間"]+"時間から当月"+vals["残業時間"]+"時間に増加しています",rec["残業時間"],prevById[emp]["残業時間"]]);
+    if(surge(vals["休暇日数"],pv["休暇日数"],CFG.leave_rate,CFG.leave_diff))
+      findings.push(["要確認","R08",emp,"休暇日数","休暇日数が前月"+pv["休暇日数"]+"日から当月"+vals["休暇日数"]+"日に増加しています",rec["休暇日数"],prevById[emp]["休暇日数"]]);
+  });
+  if(previous){
+    const curIds=new Set(current.map(r=>r["社員番号"]).filter(Boolean));
+    Object.keys(prevById).forEach(emp=>{
+      if(emp&&!curIds.has(emp))
+        findings.push(["要確認","R07",emp,"社員番号","前月にいた番号が当月にありません（退職・休職・休業・抽出条件の違い等を確認）","―",emp]);
+    });
+  }
+  const order={"エラー":0,"要確認":1};
+  findings.sort((a,b)=>order[a[0]]-order[b[0]]||a[1].localeCompare(b[1])||a[2].localeCompare(b[2]));
+  return findings;
+}
+
+async function readFile(file){
+  const buf=await file.arrayBuffer();
+  try{return new TextDecoder("utf-8",{fatal:true}).decode(buf);}
+  catch(e){return new TextDecoder("shift_jis").decode(buf);}
+}
+
+let lastFindings=null,lastCurName="",lastPrevName="";
+document.getElementById("cur").addEventListener("change",async()=>{
+  const f=document.getElementById("cur").files[0];
+  const box=document.getElementById("mapping");
+  if(!f){box.innerHTML="";return;}
+  const header=headerOf(await readFile(f));
+  const guess=guessMapping(header);
+  box.innerHTML="<p>列の対応付け（自動で当てています。違う場合は直してください）</p>"+REQUIRED.map(c=>
+    "<p>"+c+"：<select id='map_"+c+"'>"+header.map(h=>"<option"+(h===guess[c]?" selected":"")+">"+h.replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</option>").join("")+"</select></p>"
+  ).join("");
+});
+function currentMapping(){
+  const m={};
+  for(const c of REQUIRED){
+    const el=document.getElementById("map_"+c);
+    if(!el) return null;
+    m[c]=el.value;
+  }
+  return m;
+}
+document.getElementById("run").addEventListener("click",async()=>{
+  const msg=document.getElementById("msg"),out=document.getElementById("out");
+  const curF=document.getElementById("cur").files[0];
+  const prevF=document.getElementById("prev").files[0];
+  if(!curF){msg.textContent="当月CSVを選んでください。";return;}
+  try{
+    const mapping=currentMapping();
+    const current=load(await readFile(curF),curF.name,mapping);
+    const previous=prevF?load(await readFile(prevF),prevF.name,mapping):null;
+    lastCurName=curF.name;lastPrevName=prevF?prevF.name:"";
+    lastFindings=check(current,previous);
+    const errors=lastFindings.filter(f=>f[0]==="エラー").length;
+    msg.textContent="判定：エラー "+errors+"件 ／ 要確認 "+(lastFindings.length-errors)+"件";
+    let html="<table><tr><th>区分</th><th>ルールID</th><th>社員番号</th><th>項目</th><th>検出内容</th><th>当月値</th><th>前月値</th><th>対応結果</th><th>確認者</th><th>確認日時</th></tr>";
+    lastFindings.forEach(f=>{
+      html+="<tr><td class='"+(f[0]==="エラー"?"err":"warn")+"'>"+f[0]+"</td>"+f.slice(1).map(v=>"<td>"+String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;")+"</td>").join("")+"<td></td><td></td><td></td></tr>";
+    });
+    out.innerHTML=html+"</table>";
+    document.getElementById("dl").disabled=false;document.getElementById("dlx").disabled=false;
+    document.getElementById("csvout").value=buildCSV();
+  }catch(e){
+    msg.textContent="処理を停止しました: "+e.message;
+    out.innerHTML="";lastFindings=null;
+    document.getElementById("dl").disabled=true;document.getElementById("dlx").disabled=true;
+  }
+});
+function buildCSV(){
+  const esc=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const lines=[["区分","ルールID","社員番号","項目","検出内容","当月値","前月値","対応結果","確認者","確認日時"].map(esc).join(",")];
+  lastFindings.forEach(f=>lines.push([...f,"","",""].map(esc).join(",")));
+  return lines.join("\r\n");
+}
+document.getElementById("dl").addEventListener("click",()=>{
+  if(!lastFindings)return;
+  const csv="\uFEFF"+buildCSV();
+  const a=document.createElement("a");
+  a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);
+  a.download="異常一覧.csv";
+  document.body.appendChild(a);a.click();a.remove();
+});
+
+// ---- Excel (.xlsx) 生成（外部ライブラリなし） ----
+const CRC_TABLE=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(bytes){let c=0xFFFFFFFF;for(const b of bytes)c=CRC_TABLE[(c^b)&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(files){
+  const enc=new TextEncoder();const chunks=[];const central=[];let offset=0;
+  const u16=v=>[v&0xFF,(v>>>8)&0xFF],u32=v=>[v&0xFF,(v>>>8)&0xFF,(v>>>16)&0xFF,(v>>>24)&0xFF];
+  for(const [name,content] of files){
+    const nameB=enc.encode(name),data=enc.encode(content),crc=crc32(data);
+    const local=[...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nameB.length),...u16(0)];
+    chunks.push(new Uint8Array(local),nameB,data);
+    const cen=[...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nameB.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset)];
+    central.push(new Uint8Array(cen),nameB);
+    offset+=local.length+nameB.length+data.length;
+  }
+  const cenSize=central.reduce((a,c)=>a+c.length,0);
+  const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cenSize),...u32(offset),...u16(0)]);
+  const all=[...chunks,...central,end];
+  const out=new Uint8Array(all.reduce((a,c)=>a+c.length,0));
+  let pos=0;for(const c of all){out.set(c,pos);pos+=c.length;}
+  return out;
+}
+function buildXLSX(findings,curName,prevName){
+  const esc=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  const errors=findings.filter(f=>f[0]==="エラー").length;
+  const headers=["区分","ルールID","社員番号","項目","検出内容","当月値","前月値","対応結果","確認者","確認日時"];
+  const colL=i=>String.fromCharCode(65+i);
+  const cell=(r,i,v,style)=>"<c r=\""+colL(i)+(r+1)+"\""+(style?" s=\""+style+"\"":"")+" t=\"inlineStr\"><is><t xml:space=\"preserve\">"+esc(v)+"</t></is></c>";
+  let rows="";
+  rows+="<row r=\"1\" ht=\"24\" customHeight=\"1\">"+cell(0,0,"勤怠データ受入チェック　異常一覧",4)+"</row>";
+  rows+="<row r=\"2\">"+cell(1,0,"当月ファイル："+curName+"　前月ファイル："+(prevName||"なし（前月比較なし）")+"　判定：エラー "+errors+"件 ／ 要確認 "+(findings.length-errors)+"件",0)+"</row>";
+  rows+="<row r=\"3\">"+cell(2,0,"※「エラー」は客観的な不備、「要確認」は正当な変動も含む判断材料です。最終判断は利用者が行います。",0)+"</row>";
+  rows+="<row r=\"4\">"+headers.map((h,i)=>cell(3,i,h,1)).join("")+"</row>";
+  findings.forEach((f,r)=>{
+    const vals=[...f,"","",""];
+    rows+="<row r=\""+(r+5)+"\">"+vals.map((v,i)=>cell(r+4,i,v,i===0?(f[0]==="エラー"?2:3):0)).join("")+"</row>";
+  });
+  const widths=[10,10,11,13,56,11,11,20,12,16];
+  const sheet="<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    +"<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+    +"<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>"
+    +"<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"4\" topLeftCell=\"A5\" activePane=\"bottomLeft\" state=\"frozen\"/><selection pane=\"bottomLeft\" activeCell=\"A5\" sqref=\"A5\"/></sheetView></sheetViews>"
+    +"<cols>"+widths.map((w,i)=>"<col min=\""+(i+1)+"\" max=\""+(i+1)+"\" width=\""+w+"\" customWidth=\"1\"/>").join("")+"</cols>"
+    +"<sheetData>"+rows+"</sheetData>"
+    +"<autoFilter ref=\"A4:J"+(4+findings.length)+"\"/>"
+    +"<mergeCells count=\"3\"><mergeCell ref=\"A1:J1\"/><mergeCell ref=\"A2:J2\"/><mergeCell ref=\"A3:J3\"/></mergeCells>"
+    +"<pageSetup orientation=\"landscape\" paperSize=\"9\" fitToWidth=\"1\" fitToHeight=\"0\"/>"
+    +"</worksheet>";
+  const styles="<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+    +"<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+    +"<fonts count=\"4\"><font><sz val=\"11\"/><name val=\"Yu Gothic\"/></font>"
+    +"<font><b/><sz val=\"11\"/><name val=\"Yu Gothic\"/></font>"
+    +"<font><b/><sz val=\"11\"/><color rgb=\"FF9C0006\"/><name val=\"Yu Gothic\"/></font>"
+    +"<font><b/><sz val=\"14\"/><color rgb=\"FFFFFFFF\"/><name val=\"Yu Gothic\"/></font></fonts>"
+    +"<fills count=\"5\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>"
+    +"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFD9E2F3\"/></patternFill></fill>"
+    +"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFCE4E4\"/></patternFill></fill>"
+    +"<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFFF2CC\"/></patternFill></fill></fills>"
+    +"<borders count=\"2\"><border/><border><left style=\"thin\"><color rgb=\"FFB4C2DF\"/></left><right style=\"thin\"><color rgb=\"FFB4C2DF\"/></right><top style=\"thin\"><color rgb=\"FFB4C2DF\"/></top><bottom style=\"thin\"><color rgb=\"FFB4C2DF\"/></bottom></border></borders>"
+    +"<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+    +"<cellXfs count=\"5\">"
+    +"<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\"><alignment vertical=\"center\" wrapText=\"1\"/></xf>"
+    +"<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>"
+    +"<xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>"
+    +"<xf numFmtId=\"0\" fontId=\"1\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>"
+    +"<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"><alignment vertical=\"center\"/></xf>"
+    +"</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>";
+  return zipStore([
+    ["[Content_Types].xml","<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>"],
+    ["_rels/.rels","<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"],
+    ["xl/workbook.xml","<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"異常一覧\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"],
+    ["xl/_rels/workbook.xml.rels","<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/></Relationships>"],
+    ["xl/worksheets/sheet1.xml",sheet],
+    ["xl/styles.xml",styles]
+  ]);
+}
+document.getElementById("dlx").addEventListener("click",()=>{
+  if(!lastFindings)return;
+  const bytes=buildXLSX(lastFindings,lastCurName,lastPrevName);
+  const blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download="異常一覧.xlsx";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+
+document.getElementById("theme").addEventListener("click",()=>{
+  const dark=document.body.classList.toggle("dark");
+  document.getElementById("theme").textContent=dark?"ホワイト":"ブラック";
+  try{localStorage.setItem("attendance-theme",dark?"dark":"light");}catch(e){}
+});
+try{
+  if(localStorage.getItem("attendance-theme")==="dark"){
+    document.body.classList.add("dark");
+    document.getElementById("theme").textContent="ホワイト";
+  }
+}catch(e){}
+</script>
+</body>
+</html>
